@@ -402,8 +402,8 @@ function listen(path,event,fn){const r=tref.child(path);r.on(event,fn,()=>{});su
 function sit(t){
   if(table)return;wake();
   const ref=db.ref('tables/'+t+'/seats');
-  const tryAt=k=>ref.child(''+k).transaction(v=>v?undefined:{uid,name:nick}).then(r=>{
-    if(!r.committed||r.snapshot.val().uid!==uid)return k===0?tryAt(1):alert('الطاولة مشغولة');
+  const tryAt=k=>ref.child(''+k).transaction(v=>v&&v.uid!==uid?undefined:{uid,name:nick}).then(r=>{
+    if(!r.committed||r.snapshot.val().uid!==uid)return k===0&&mine<0?tryAt(1):alert('الطاولة مشغولة');
     table=t;seat=k;tref=db.ref('tables/'+t);
     tref.child('seats/'+k).onDisconnect().remove();
     newGame();S.gid='';S.seq=0;S.pair='';seats={};pending=null;remote=false;
@@ -414,7 +414,8 @@ function sit(t){
     q.on('child_added',fn,()=>{});subs.push([q,'child_added',fn]);
     $('lobby').hidden=true;fit();
   }).catch(e=>alert('تعذر الجلوس: '+e.message));
-  tryAt(0);
+  const held=lobbySeats[t]||{},mine=held[0]&&held[0].uid===uid?0:held[1]&&held[1].uid===uid?1:-1;
+  tryAt(mine<0?0:mine);
 }
 function leave(){
   if(!table)return;
@@ -450,8 +451,8 @@ function drawLobby(){
     const row=document.createElement('div');row.className='tb';
     const info=document.createElement('div');info.textContent='طاولة '+(i+1);
     const sm=document.createElement('small');sm.textContent=n.length===0?'فارغة':n.length===1?n[0].name+' ينتظر منافساً':n[0].name+' ضد '+n[1].name;info.append(sm);
-    const b=document.createElement('button');b.className='big';b.textContent=n.length===2?'مشغولة':'اجلس';
-    b.disabled=n.length===2||n.some(p=>p.uid===uid||blocked.has(p.uid));b.onclick=()=>sit(t);
+    const b=document.createElement('button');b.className='big';const own=n.some(p=>p.uid===uid);b.textContent=own?'ارجع لمكانك':n.length===2?'مشغولة':'اجلس';
+    b.disabled=!own&&(n.length===2||n.some(p=>blocked.has(p.uid)));b.onclick=()=>sit(t);
     row.append(info,b);box.append(row);
   });
   $('me').textContent='المستوى '+(1+Math.floor(profile.points/100))+' · النقاط '+profile.points+' · الفوز '+profile.wins;
@@ -471,6 +472,7 @@ function enter(user){
 $('save').onclick=()=>{const v=$('nick').value.trim().replace(BAD,'***').slice(0,14);if(v){nick=v;db.ref('users/'+uid).set({name:nick,points:profile.points,wins:profile.wins});$('save').textContent='تم الحفظ ✓'}};
 $('new').onclick=()=>{if(S.over&&pairKey())startRound(S.wins)};
 $('exit').onclick=leave;
+addEventListener('pagehide',leave); /* free the seat when the page is closed */
 $('outb').onclick=()=>auth.signOut().then(()=>location.reload());
 $('ok').onchange=()=>$('go').disabled=!$('ok').checked;
 if(/FBAN|FBAV|Instagram/.test(navigator.userAgent))$('err').textContent='افتح الرابط في متصفح Chrome حتى يعمل تسجيل الدخول';
